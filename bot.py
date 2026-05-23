@@ -10,7 +10,7 @@ from playwright.async_api import async_playwright
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-CHANNEL_ID = "@PixelDropGG"
+CHANNEL_ID = os.getenv("CHANNEL_ID")
 DATABASE_FILE = "games.db"
 
 EPIC_FREE_GAMES_API = (
@@ -452,6 +452,9 @@ def main():
     init_db()
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN não encontrado no arquivo .env")
+    
+    if not CHANNEL_ID:
+        raise ValueError("CHANNEL_ID não encontrado no arquivo .env")
 
     app = (
     ApplicationBuilder()
