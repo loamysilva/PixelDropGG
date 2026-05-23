@@ -200,7 +200,9 @@ def get_gamerpower_free_games():
 
         allowed_platforms = [
             "Steam",
-            "GOG"
+            "GOG",
+            "Ubisoft",
+            "Origin"
         ]
 
         if not any(p in platform for p in allowed_platforms):
