@@ -1,3 +1,4 @@
+import logging
 import os
 import requests
 import sqlite3
@@ -6,6 +7,11 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 from datetime import datetime
 from playwright.async_api import async_playwright
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
 load_dotenv()
 
@@ -177,6 +183,45 @@ def get_gog_free_games():
 
     return free_games
 
+def get_gamerpower_free_games():
+    url = "https://www.gamerpower.com/api/giveaways"
+
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+
+    data = response.json()
+
+    free_games = []
+
+    for item in data:
+        title = item.get("title", "Giveaway")
+        platform = item.get("platforms", "GamerPower")
+        giveaway_type = item.get("type", "").lower()
+
+        allowed_platforms = [
+            "Steam",
+            "GOG"
+        ]
+
+        if not any(p in platform for p in allowed_platforms):
+            continue
+
+        if giveaway_type != "game":
+            continue
+
+        link = item.get("open_giveaway_url") or item.get("gamerpower_url")
+        image = item.get("image") or item.get("thumbnail")
+
+        free_games.append({
+            "title": title,
+            "platform": f"GamerPower / {platform}",
+            "end_date": item.get("end_date", "Tempo limitado"),
+            "link": link,
+            "image": image
+        })
+
+    return free_games
+
 def find_game_image(game_title):
     try:
         url = "https://store.steampowered.com/api/storesearch"
@@ -203,6 +248,7 @@ def find_game_image(game_title):
         return f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
 
     except Exception as error:
+        logging.error(f"Erro ao buscar imagem: {error}")
         return None
 
 async def get_prime_free_games_auto():
@@ -295,6 +341,7 @@ async def get_prime_free_games_auto():
             await browser.close()
 
     except Exception as error:
+        logging.error(f"Erro no Prime Gaming: {error}")
         return free_games
     
     return free_games
@@ -348,6 +395,8 @@ async def epic_games(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(message)
 
     except Exception as error:
+        logging.error(f"Erro no comando /epic: {error}")
+
         await update.message.reply_text(
             "❌ Erro ao buscar jogos da Epic.\n\n"
             f"Detalhes: {error}"
@@ -408,7 +457,36 @@ def save_sent_game(game_id):
 async def auto_post_free_games(context: ContextTypes.DEFAULT_TYPE):
 
     prime_games = await get_prime_free_games_auto()
-    games = get_epic_free_games() + get_steam_free_games() + get_gog_free_games() + prime_games
+    games = []
+
+    try:
+        games += get_epic_free_games()
+    except Exception as error:
+        logging.error(f"Erro Epic Games: {error}")
+
+    try:
+        games += get_steam_free_games()
+    except Exception as error:
+        logging.error(f"Erro Steam: {error}")
+
+    try:
+        games += get_gog_free_games()
+    except Exception as error:
+        logging.error(f"Erro GOG: {error}")
+
+    try:
+        games += get_gamerpower_free_games()
+    except Exception as error:
+        logging.error(f"Erro GamePower: {error}")
+
+    try:
+        prime_games = await get_prime_free_games_auto()
+        
+        if prime_games:
+            games += prime_games
+
+    except Exception as error:
+        logging.error(f"Erro Prime Gaming: {error}")
 
     for game in games:
         game_id = f"{game['platform']}:{game['title']}:{game['end_date']}"
@@ -472,7 +550,7 @@ def main():
     app.add_handler(CommandHandler("epic", epic_games))
     app.add_handler(CommandHandler("testchannel", test_channel))
 
-    print("🚀 PixelDrop.gg bot rodando...")
+    logging.info("🚀 PixelDrop.gg bot rodando...")
 
     app.job_queue.run_once(auto_post_free_games, when=5)
     app.job_queue.run_repeating(auto_post_free_games, interval=300, first=300)
